@@ -15,8 +15,10 @@ from src.config import (
     ALPHABET_MODEL_PATH,
     WORDS_LABELS_PATH,
     WORDS_MODEL_PATH,
+    WORDS_YOLO_MODEL_PATH,
 )
 from src.predict import load_model_and_labels, predict_topk
+from src.word_yolo import load_yolo_model, predict_word_from_image
 
 
 def parse_args() -> argparse.Namespace:
@@ -41,16 +43,20 @@ def main() -> None:
         model_path = ALPHABET_MODEL_PATH
         labels_path = ALPHABET_LABELS_PATH
     else:
-        model_path = WORDS_MODEL_PATH
-        labels_path = WORDS_LABELS_PATH
+        model_path = WORDS_YOLO_MODEL_PATH
 
-    model, labels = load_model_and_labels(model_path, labels_path)
     image = Image.open(image_path)
-    topk = predict_topk(model, labels, image, k=5)
 
-    print("Top-5 predictions:")
-    for label, confidence in topk:
-        print(f"{label}: {confidence:.2%}")
+    if args.model == "alphabets":
+        model, labels = load_model_and_labels(model_path, labels_path)
+        topk = predict_topk(model, labels, image, k=5)
+        print("Top-5 predictions:")
+        for label, confidence in topk:
+            print(f"{label}: {confidence:.2%}")
+    else:
+        yolo = load_yolo_model(model_path)
+        label, confidence, _ = predict_word_from_image(yolo, image)
+        print(f"Prediction: {label} ({confidence:.2%})")
 
 
 if __name__ == "__main__":

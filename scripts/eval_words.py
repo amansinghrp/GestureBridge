@@ -5,14 +5,15 @@ from pathlib import Path
 import sys
 
 import numpy as np
-import tensorflow as tf
+from PIL import Image
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from src.config import WORDS_DIR, WORDS_MODEL_PATH
+from src.config import WORDS_DIR, WORDS_YOLO_MODEL_PATH
 from src.train_words import resolve_dataset_root
+from src.word_yolo import load_yolo_model, predict_word_from_image
 
 
 def parse_args() -> argparse.Namespace:
@@ -24,37 +25,40 @@ def parse_args() -> argparse.Namespace:
 def main() -> None:
     args = parse_args()
     dataset_root = resolve_dataset_root(WORDS_DIR)
+    model_path = "./models/best.pt"
+    yolo = load_yolo_model(Path(WORDS_YOLO_MODEL_PATH))
 
-    model = tf.keras.models.load_model(WORDS_MODEL_PATH, compile=False)
+    class_names = sorted([p.name for p in dataset_root.iterdir() if p.is_dir()])
 
-    ds = tf.keras.utils.image_dataset_from_directory(
-        dataset_root,
-        image_size=(224, 224),
-        batch_size=64,
-        shuffle=True,
-        seed=1337,
-    )
-    class_names = ds.class_names
+    image_paths = []
+    for class_name in class_names:
+        class_dir = dataset_root / class_name
+        image_paths.extend(list(class_dir.glob("*.jpg")))
+        image_paths.extend(list(class_dir.glob("*.jpeg")))
+        image_paths.extend(list(class_dir.glob("*.png")))
+
+    np.random.seed(1337)
+    np.random.shuffle(image_paths)
+    image_paths = image_paths[: args.samples]
 
     checked = 0
     correct = 0
-    for batch_x, batch_y in ds:
-        preds = model.predict(batch_x, verbose=0)
-        pred_idx = np.argmax(preds, axis=1)
-        correct += int(np.sum(pred_idx == batch_y.numpy()))
-        checked += batch_y.shape[0]
-        if checked >= args.samples:
-            break
+    samples = []
+
+    for path in image_paths:
+        true_label = path.parent.name
+        image = Image.open(path)
+        pred_label, confidence, _ = predict_word_from_image(yolo, image)
+        checked += 1
+        if pred_label == true_label:
+            correct += 1
+        if len(samples) < 5:
+            samples.append((true_label, pred_label, confidence))
 
     accuracy = correct / checked if checked else 0.0
     print(f"Checked {checked} samples. Accuracy: {accuracy:.2%}")
 
-    sample_x, sample_y = next(iter(ds))
-    sample_preds = model.predict(sample_x, verbose=0)
-    for i in range(min(5, sample_x.shape[0])):
-        true_label = class_names[int(sample_y[i])]
-        pred_label = class_names[int(np.argmax(sample_preds[i]))]
-        confidence = float(np.max(sample_preds[i]))
+    for true_label, pred_label, confidence in samples:
         print(f"True: {true_label} | Pred: {pred_label} ({confidence:.2%})")
 
 

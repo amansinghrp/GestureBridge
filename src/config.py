@@ -14,6 +14,7 @@ ALPHABET_LABELS_PATH = MODELS_DIR / "alphabet_labels.json"
 
 WORDS_MODEL_PATH = MODELS_DIR / "words_model.keras"
 WORDS_LABELS_PATH = MODELS_DIR / "words_labels.json"
+WORDS_YOLO_MODEL_PATH = MODELS_DIR / "best.pt"
 
 DEFAULT_WORD_LIST = ["hello", "thanks", "sorry", "yes", "no"]
 
